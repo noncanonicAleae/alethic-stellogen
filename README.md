@@ -8,25 +8,68 @@
 
 `alethic-stellogen` extends Stellogen with tree-diagram normalisation faithful to Jean-Yves Girard's *ヲ, clef de voûte logique* and computes alethic weights, gains, and visibility (truth relative to a finite *usine*). Upstream `exec`, `==`, and `~=` keep their original semantics; all alethic-stellogen features are opt-in.
 
-**Status**: Experimental research fork (work in progress)
+**Status**: Experimental research fork — Wo-faithful normaliser, alethic weights, language forms, and test oracles T1–T11 implemented.
 
 ---
 
-## Fork Scope & Resources
+## What alethic-stellogen Adds (Opt-In)
+
+- **Wo-faithful normalisation ([wo.ml](src/eval/wo.ml)):** tree diagrams rooted at the gardien's petiole `(%wo X)`, free copying of stars, dead diagrams discarded, closed-component detection (`closed_component`), bounded search (`--bound`, `--max-nodes` → `sn_not_established`), slice-ban checking grouped per switching, and per-diagram provenance.
+- **Alethic & normative classification ([weight.ml](src/core/weight.ml)):** `%wo`, `%fu`, and `%norm` primitives; star/constellation weight (Wo Def. 18), gain (Def. 19), and truth/visibility relative to a finite *usine* (Def. 20).
+- **New `.sg` forms:**
+  - `(visible D Dogs [Cerberi])` — asserts orthogonality (`D ⊥ G` for dogs, `!D ⊥ G` for cerberi) in every switching and gain ≥ 0 everywhere
+  - `(invisible D Dogs [Cerberi])` — asserts orthogonality and at least one negative gain
+  - `(check-weight D Dogs [Cerberi])` — prints the gain per gardien and switching
+  - `(exec-weight e ...)` — runs upstream `exec` with provenance ([exec_weight.ml](src/eval/exec_weight.ml)) and prints each result star with the weight of the star uses that produced it
+- **CLI extensions:** `sgen check` and `sgen eval` accept `--bound N` (default `70`), `--max-nodes N` (default `200000`), and `--report file.csv` (one row per gardien and switching: `gardien,switching,verdict,weight,vertices`).
+- **Lazy definition lookup:** `find_with_solution` in [evaluator.ml](src/eval/evaluator.ml) only renames a definition's value when a lookup matches with a non-empty substitution.
+
+### Alethic Quick Example
+
+```stellogen
+; Design rays are positive (+); gardien rays are negative (-)
+; plus one neutral (%wo X) petiole ray per gardien.
+(spec d-fu      { [(+%fu X)] })
+(spec dog-fu    { [(-%fu X) (%wo X)] })
+(spec triv-cerb { [(%wo X)] })
+
+§(visible #d-fu #dog-fu #triv-cerb)
+§(check-weight #d-fu #dog-fu #triv-cerb)
+
+; Equivalence ⟦を'(x), ふ(x)⟧ between フ and ヲ weighs -1 (invisible):
+(spec d-eq    { [(+%wo (%norm X)) (+%fu X)] })
+(spec dogs-eq
+  { [(-%wo (%norm X)) (%wo X)] [(-%fu X)] }
+  { [(-%fu X) (%wo X)] [(-%wo (%norm X))] })
+
+§(invisible #d-eq #dogs-eq)
+
+; Provenance-tracked weight on ordinary exec:
+(exec-weight [(+%fu a)] [(-%fu X) (%wo X)])
+```
+
+Run it with:
+
+```bash
+dune build bin/sgen.exe
+dune exec sgen -- check --report report.csv test/alethic/basics.sg
+dune exec sgen -- run test/alethic/basics.sg
+```
+
+### Testing
+
+```bash
+dune runtest                 # All unit tests (T1–T10), cram tests, and upstream regression (T11)
+dune exec test/test_wo.exe   # Wo-faithful normaliser (T10)
+dune exec test/test_weight.exe  # Weights, QCheck properties & Girard oracles (T1–T9)
+dune build @test/alethic     # End-to-end .sg cram tests
+```
+
+### Specification & References
 
 - **[alethic-stellogen-specification.md](alethic-stellogen-specification.md)** — Full specification: design decisions (D1–D6), conventions, normalisation rules, weight/gain/truth definitions, language additions, open-question defaults (Q1–Q6), and test oracles (T1–T11).
-- **[wo.pdf](wo.pdf)** — Jean-Yves Girard, *ヲ, clef de voûte logique* (diagrams, normal forms, normative vs. alethic loci, Defs. 18–20, フ vs. ヲ, 0 and ⊤).
-- **[second.pdf](second.pdf)** — Jean-Yves Girard, *L'incomplétude ou le foutu second ordre* (∀/∃ usine, déréalisme, three ∀ values).
-
-### Planned Additions (Opt-In)
-
-- **Wo-faithful normalisation (`wo-normalise`):** tree diagrams rooted at the petiole `(%wo X)`, dead diagrams discarded, closed components detected, bounded search (`--bound`, `--max-nodes`), results grouped per switching, and per-diagram provenance.
-- **Alethic & normative classification:** `%wo`, `%fu`, and `%norm` symbols; star/constellation weight (Def. 18), gain (Def. 19), and visibility relative to a finite usine (Def. 20).
-- **New `.sg` forms:**
-  - `(visible D Dogs Cerberi)` / `(invisible D Dogs Cerberi)` — orthogonality + visibility assertions
-  - `(check-weight D Dogs Cerberi)` — prints gain per gardien and switching
-  - `(exec-weight e ...)` — runs upstream `exec` and prints weights of the star uses producing each result star
-- **CLI extensions:** `sgen check` with `--bound N`, `--max-nodes N`, and `--report file.csv`.
+- Jean-Yves Girard, *[ヲ, clef de voûte logique](https://girard.perso.math.cnrs.fr/wo.pdf)* — diagrams, normal forms, normative vs. alethic loci, Defs. 18–20, フ vs. ヲ, 0 and ⊤.
+- Jean-Yves Girard, *[L'incomplétude ou le foutu second ordre](https://girard.perso.math.cnrs.fr/second.pdf)* — ∀/∃ usine, déréalisme, three ∀ values.
 
 ---
 
@@ -190,11 +233,10 @@ shipped this way needs `sgen check` to have passed first.
 
 ### `check` - Check Phase Only
 
-Evaluate the check phase alone: specifications, `§` items and the type
-assertions written with `::`. This is what a CI gate runs.
+Evaluate the check phase alone: specifications, `§` items, `visible` / `invisible` / `check-weight` forms, and type assertions written with `::`. This is what a CI gate runs.
 
 ```bash
-sgen check <filename>
+sgen check [--bound N] [--max-nodes N] [--report file.csv] <filename>
 ```
 
 ### `preprocess` - View Preprocessed Code

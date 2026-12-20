@@ -26,6 +26,12 @@ type sgen_expr =
   | Show of sgen_expr list * source_location option
   | Expect of sgen_expr * sgen_expr * ident * source_location option
   | Match of sgen_expr * sgen_expr * ident * source_location option
+  | Visible of sgen_expr * sgen_expr * sgen_expr option * source_location option
+  | Invisible of
+      sgen_expr * sgen_expr * sgen_expr option * source_location option
+  | CheckWeight of
+      sgen_expr * sgen_expr * sgen_expr option * source_location option
+  | ExecWeight of sgen_expr * source_location option
   | Use of ident * source_location option
 
 (* One #call unwound while looking for where an error originated:
@@ -60,6 +66,12 @@ type err =
       { term1 : Marked.constellation
       ; term2 : Marked.constellation
       ; message : ident
+      ; location : source_location option
+      ; trace : frame list
+      }
+  | WoError of
+      { kind : string
+      ; failure : Weight.truth_failure
       ; location : source_location option
       ; trace : frame list
       }

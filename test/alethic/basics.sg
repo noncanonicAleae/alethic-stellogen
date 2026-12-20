@@ -1,0 +1,39 @@
+; End-to-end alethic-stellogen checks (check phase)
+
+; 1. フ and ヲ against their surmois (T5)
+(spec d-fu { [(+%fu X)] })
+(spec dog-fu { [(-%fu X) (%wo X)] })
+(spec triv-cerb { [(%wo X)] })
+§(visible #d-fu #dog-fu #triv-cerb)
+§(check-weight #d-fu #dog-fu #triv-cerb)
+
+(spec d-wo { [(+%wo (%norm X))] })
+(spec dog-wo { [(-%wo (%norm X)) (%wo X)] })
+§(visible #d-wo #dog-wo #triv-cerb)
+
+; 2. Equivalence between フ and ヲ is invisible (T6)
+(spec d-eq { [(+%wo (%norm X)) (+%fu X)] })
+(spec dogs-eq
+  { [(-%wo (%norm X)) (%wo X)] [(-%fu X)] }
+  { [(-%fu X) (%wo X)] [(-%wo (%norm X))] })
+§(invisible #d-eq #dogs-eq)
+§(check-weight #d-eq #dogs-eq)
+
+; 3. (p ⅋ q ⅋ r) ⊗ s is visible while p ⅋ q ⅋ r is invisible (T4)
+(spec d-pqr { [(+p X) (+q X) (+r X)] })
+(spec dogs-pqr
+  { [(-p X) (%wo X)] [(-q X)] [(-r X)] }
+  { [(-q X) (%wo X)] [(-p X)] [(-r X)] }
+  { [(-r X) (%wo X)] [(-p X)] [(-q X)] })
+§(invisible #d-pqr #dogs-pqr)
+
+(spec d-pqr-s { [(+p X) (+q X) (+r X)] [(+s X)] })
+(spec dogs-pqr-s
+  { [(-p X) (-s X) (%wo X)] [(-q X)] [(-r X)] }
+  { [(-q X) (-s X) (%wo X)] [(-p X)] [(-r X)] }
+  { [(-r X) (-s X) (%wo X)] [(-p X)] [(-q X)] })
+§(visible #d-pqr-s #dogs-pqr-s)
+
+; 4. exec-weight in run phase
+(exec-weight [(+%fu a)] [(-%fu X) (%wo X)])
+(exec-weight *[(+%fu a)] [(-%fu X) (out X)])

@@ -35,6 +35,79 @@ let show_printer : (string -> unit) ref =
     Stdlib.print_endline output;
     Stdlib.flush Stdlib.stdout )
 
+let wo_config : Wo.config ref = ref Wo.default_config
+
+type report_row =
+  { r_gardien : string
+  ; r_switching : string
+  ; r_verdict : string
+  ; r_weight : string
+  ; r_vertices : int
+  }
+
+let report_rows : report_row list ref = ref []
+
+let reset_report () = report_rows := []
+
+let record_entries (entries : Weight.entry list) =
+  List.iter entries ~f:(fun e ->
+    let r_gardien =
+      Printf.sprintf "%s #%d"
+        (Weight.string_of_gardien_kind e.gardien_kind)
+        e.gardien_index
+    in
+    let r_switching = Wo.string_of_switching e.switching in
+    let r_verdict = if e.weight >= 0 then "visible" else "invisible" in
+    let r_weight = Int.to_string e.weight in
+    let r_vertices = List.length e.vertices in
+    report_rows :=
+      { r_gardien; r_switching; r_verdict; r_weight; r_vertices }
+      :: !report_rows )
+
+let record_failure (failure : Weight.truth_failure) =
+  match failure with
+  | Weight.Orthogonality_failure { gardien_kind; gardien_index; failure = f } ->
+    let r_gardien =
+      Printf.sprintf "%s #%d"
+        (Weight.string_of_gardien_kind gardien_kind)
+        gardien_index
+    in
+    let r_switching =
+      match f with
+      | Wo.No_diagram { switching }
+      | Wo.Two_diagrams { switching; _ }
+      | Wo.Bad_residue { switching; _ }
+      | Wo.Closed_component { switching; _ } ->
+        Wo.string_of_switching switching
+      | Wo.Side_polarity _ | Wo.Sn_not_established -> "<default>"
+    in
+    report_rows :=
+      { r_gardien
+      ; r_switching
+      ; r_verdict = Wo.string_of_failure f
+      ; r_weight = ""
+      ; r_vertices = 0
+      }
+      :: !report_rows
+  | Weight.Negative_weight e -> record_entries [ e ]
+  | Weight.No_negative_weight -> ()
+
+let csv_escape s =
+  if
+    String.contains s ',' || String.contains s '"' || String.contains s '\n'
+  then
+    "\"" ^ String.substr_replace_all s ~pattern:"\"" ~with_:"\"\"" ^ "\""
+  else s
+
+let write_report_csv (filename : string) =
+  Out_channel.with_file filename ~f:(fun oc ->
+    Out_channel.output_string oc "gardien,switching,verdict,weight,vertices\n";
+    List.iter (List.rev !report_rows) ~f:(fun r ->
+      Out_channel.output_string oc
+        (Printf.sprintf "%s,%s,%s,%s,%d\n" (csv_escape r.r_gardien)
+           (csv_escape r.r_switching) (csv_escape r.r_verdict)
+           (csv_escape r.r_weight) r.r_vertices ) ) )
+
 (* Extract individual constellation terms from a galaxy term.
    Non-galaxy terms are treated as singleton galaxies. *)
 let constellations_of_galaxy (t : StellarRays.term) : StellarRays.term list =
@@ -152,6 +225,13 @@ and ban_of_term (t : StellarRays.term) : ban =
                 (string_of_ray t) )
          , None ) )
 
+let gardiens_of_term (t : StellarRays.term) : Raw.constellation list =
+  match t with
+  | Func ((Null, "%nil"), []) | Func ((Null, "%group"), []) -> []
+  | _ ->
+    constellations_of_galaxy t
+    |> List.map ~f:(fun ct -> constellation_of_term ct |> Marked.remove_all)
+
 let constellations_matchable c1 c2 =
   (* Check if two constellations are matchable for Match (~=) *)
   (* Uses term unification (ignoring polarity, only checking function name equality) *)
@@ -168,17 +248,17 @@ let constellations_matchable c1 c2 =
     List.exists rays2 ~f:(fun r2 -> terms_unifiable r1 r2) )
 
 let rec find_with_solution env x =
+  let x_normalized = replace_indices 1 x in
   let rec search_objs = function
     | [] -> None
     | (key, value) :: rest -> (
       let key_normalized = replace_indices 0 key in
-      let value_normalized = map_ray env ~f:(replace_indices 0) value in
-      let x_normalized = replace_indices 1 x in
       match StellarRays.solution [ (key_normalized, x_normalized) ] with
       | Some substitution ->
-        (* Only use renamed value if there's actual parameter substitution *)
+        (* Only rename value if there's actual parameter substitution *)
         let result_value =
-          if List.is_empty substitution then value else value_normalized
+          if List.is_empty substitution then value
+          else map_ray env ~f:(replace_indices 0) value
         in
         Some (result_value, substitution)
       | None -> search_objs rest )
@@ -222,11 +302,31 @@ and map_ray env ~f : sgen_expr -> sgen_expr = function
     Expect (map_ray env ~f e1, map_ray env ~f e2, f msg, loc)
   | Match (e1, e2, msg, loc) ->
     Match (map_ray env ~f e1, map_ray env ~f e2, f msg, loc)
+  | Visible (d, dogs, cerbs, loc) ->
+    Visible
+      ( map_ray env ~f d
+      , map_ray env ~f dogs
+      , Option.map cerbs ~f:(map_ray env ~f)
+      , loc )
+  | Invisible (d, dogs, cerbs, loc) ->
+    Invisible
+      ( map_ray env ~f d
+      , map_ray env ~f dogs
+      , Option.map cerbs ~f:(map_ray env ~f)
+      , loc )
+  | CheckWeight (d, dogs, cerbs, loc) ->
+    CheckWeight
+      ( map_ray env ~f d
+      , map_ray env ~f dogs
+      , Option.map cerbs ~f:(map_ray env ~f)
+      , loc )
+  | ExecWeight (e, loc) -> ExecWeight (map_ray env ~f e, loc)
   | Use (id, loc) -> Use (f id, loc)
 
 let trace_of_err : err -> frame list = function
   | ExpectError { trace; _ } -> trace
   | MatchError { trace; _ } -> trace
+  | WoError { trace; _ } -> trace
   | UnknownID (_, _, trace) -> trace
   | WrongPhaseID (_, _, _, trace) -> trace
   | ExprError (_, _, trace) -> trace
@@ -280,6 +380,13 @@ let pp_err error : (string, err) Result.t =
         ~label1:"Term 1" ~value1:term1_str ~label2:"Term 2" ~value2:term2_str
     | MatchError { message; location; _ } ->
       Terminal.format_error_at_location_opt ~message:(string_of_ray message)
+        ~location:(Option.map location ~f:to_terminal_loc)
+        ~hint:None
+    | WoError { kind; failure; location; _ } ->
+      Terminal.format_error_at_location_opt
+        ~message:
+          (Printf.sprintf "%s failed: %s" kind
+             (Weight.string_of_truth_failure failure) )
         ~location:(Option.map location ~f:to_terminal_loc)
         ~hint:None
     | UnknownID (identifier, location, _) ->
@@ -365,6 +472,8 @@ let fill_error_location (loc : source_location) : err -> err = function
     ExpectError { r with location = Some loc }
   | MatchError ({ location = None; _ } as r) ->
     MatchError { r with location = Some loc }
+  | WoError ({ location = None; _ } as r) ->
+    WoError { r with location = Some loc }
   | UnknownID (id, None, trace) -> UnknownID (id, Some loc, trace)
   | WrongPhaseID (id, p, None, trace) -> WrongPhaseID (id, p, Some loc, trace)
   | ExprError (e, None, trace) -> ExprError (e, Some loc, trace)
@@ -375,6 +484,7 @@ let fill_error_location (loc : source_location) : err -> err = function
 let push_frame (frame : frame) : err -> err = function
   | ExpectError r -> ExpectError { r with trace = frame :: r.trace }
   | MatchError r -> MatchError { r with trace = frame :: r.trace }
+  | WoError r -> WoError { r with trace = frame :: r.trace }
   | UnknownID (id, loc, trace) -> UnknownID (id, loc, frame :: trace)
   | WrongPhaseID (id, p, loc, trace) -> WrongPhaseID (id, p, loc, frame :: trace)
   | ExprError (e, loc, trace) -> ExprError (e, loc, frame :: trace)
@@ -549,6 +659,84 @@ let rec eval_sgen_expr ?(trace_cfg : Tracer.trace_config option = None)
            ; location
            ; trace = []
            } )
+  | ExecWeight (e, _loc) ->
+    let* env', eval_e = eval_sgen_expr ~trace_cfg ~phase env e in
+    let eval_constellation = constellation_of_term eval_e in
+    let results = Exec_weight.exec_with_weights eval_constellation in
+    List.iter results ~f:(fun { Exec_weight.star; weight; _ } ->
+      !show_printer
+        (Printf.sprintf "%s: %d" (Pretty.string_of_star star) weight) );
+    Ok (env', nil_term)
+  | Visible (d_expr, dogs_expr, cerbs_opt, location) ->
+    let* env1, eval_d = eval_sgen_expr ~trace_cfg ~phase env d_expr in
+    let* env2, eval_dogs = eval_sgen_expr ~trace_cfg ~phase env1 dogs_expr in
+    let* env3, cerberi =
+      match cerbs_opt with
+      | None -> Ok (env2, [])
+      | Some ce ->
+        let* env', eval_c = eval_sgen_expr ~trace_cfg ~phase env2 ce in
+        Ok (env', gardiens_of_term eval_c)
+    in
+    let design = constellation_of_term eval_d |> Marked.remove_all in
+    let dogs = gardiens_of_term eval_dogs in
+    ( match
+        Weight.check_visible ~config:!wo_config ~dogs ~cerberi design
+      with
+    | Ok entries ->
+      record_entries entries;
+      Ok (env3, nil_term)
+    | Error failure ->
+      record_failure failure;
+      Error (WoError { kind = "visible"; failure; location; trace = [] }) )
+  | Invisible (d_expr, dogs_expr, cerbs_opt, location) ->
+    let* env1, eval_d = eval_sgen_expr ~trace_cfg ~phase env d_expr in
+    let* env2, eval_dogs = eval_sgen_expr ~trace_cfg ~phase env1 dogs_expr in
+    let* env3, cerberi =
+      match cerbs_opt with
+      | None -> Ok (env2, [])
+      | Some ce ->
+        let* env', eval_c = eval_sgen_expr ~trace_cfg ~phase env2 ce in
+        Ok (env', gardiens_of_term eval_c)
+    in
+    let design = constellation_of_term eval_d |> Marked.remove_all in
+    let dogs = gardiens_of_term eval_dogs in
+    ( match
+        Weight.check_invisible ~config:!wo_config ~dogs ~cerberi design
+      with
+    | Ok entries ->
+      record_entries entries;
+      Ok (env3, nil_term)
+    | Error failure ->
+      record_failure failure;
+      Error (WoError { kind = "invisible"; failure; location; trace = [] }) )
+  | CheckWeight (d_expr, dogs_expr, cerbs_opt, location) ->
+    let* env1, eval_d = eval_sgen_expr ~trace_cfg ~phase env d_expr in
+    let* env2, eval_dogs = eval_sgen_expr ~trace_cfg ~phase env1 dogs_expr in
+    let* env3, cerberi =
+      match cerbs_opt with
+      | None -> Ok (env2, [])
+      | Some ce ->
+        let* env', eval_c = eval_sgen_expr ~trace_cfg ~phase env2 ce in
+        Ok (env', gardiens_of_term eval_c)
+    in
+    let design = constellation_of_term eval_d |> Marked.remove_all in
+    let dogs = gardiens_of_term eval_dogs in
+    ( match
+        Weight.check_usine ~config:!wo_config ~dogs ~cerberi design
+      with
+    | Ok entries ->
+      record_entries entries;
+      List.iter entries ~f:(fun e ->
+        !show_printer
+          (Printf.sprintf "%s #%d [%s]: %d"
+             (Weight.string_of_gardien_kind e.gardien_kind)
+             e.gardien_index
+             (Wo.string_of_switching e.switching)
+             e.weight ) );
+      Ok (env3, nil_term)
+    | Error failure ->
+      record_failure failure;
+      Error (WoError { kind = "check-weight"; failure; location; trace = [] }) )
   | Use (path, location) -> (
     let open Constellation.StellarRays in
     let filename =
@@ -612,7 +800,7 @@ let eval_program_check (p : program) : env * err list =
         if phase_active Check item_phase then
           match eval_sgen_expr ~phase:Check env x with
           | Ok (env', _) -> Continue_or_stop.Continue (env', errors)
-          | Error ((ExpectError _ | MatchError _) as e) ->
+          | Error ((ExpectError _ | MatchError _ | WoError _) as e) ->
             Continue_or_stop.Continue (env, e :: errors)
           | Error e -> Continue_or_stop.Stop (env, e :: errors)
         else

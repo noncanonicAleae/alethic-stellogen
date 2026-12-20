@@ -1,6 +1,42 @@
-# Stellogen - Project Guide for Claude Code
+# alethic-stellogen - Project Guide
 
-## Overview
+## Fork Overview
+
+**alethic-stellogen** is a fork of [Stellogen](https://github.com/engboris/stellogen) (commit `bf99284`) adding Wo-faithful normalisation and alethic weight semantics from Girard's *ヲ, clef de voûte logique*.
+
+Upstream `exec`, `==`, and `~=` remain unchanged (D4: every upstream test passes unmodified). Everything new is opt-in.
+
+### Primary Reference Documents
+
+- `alethic-stellogen-specification.md` — Authoritative specification of the fork: scope, design decisions (D1–D6), conventions, Wo-faithful normalisation, weight/gain/truth definitions, language additions, open-question defaults (Q1–Q6), and test oracles (T1–T11).
+- `wo.pdf` — Jean-Yves Girard, *ヲ, clef de voûte logique* (Nov. 2026). Key pages (printed): pp. 5–7 (§2.1.2–2.1.3), 21–25 (§3.1.5–3.2.6), 26 (§4.1.1–4.1.3).
+- `second.pdf` — Jean-Yves Girard, *L'incomplétude ou le foutu second ordre* (Oct. 2025). Key pages (printed): pp. 9–10 (§3, fn. 8).
+
+> **PDF reading trap:** Raw text extraction from `wo.pdf` and `second.pdf` mangles symbols (`⟦ ⟧` → `J K`, `⅋` → `` ` ``, `« »` → `A B`, underlines vanish). Always inspect rendered page images for mathematical definitions.
+
+### Key Fork Decisions & Rules
+
+- **D1 (Sides):** Design rays are positive (`+`), gardien rays are negative (`-`); the petiole's `(%wo X)` is the only uncoloured (neutral) ray. Mixing polarities in one star is `side_polarity` in Wo mode.
+- **D2 (Switchings):** Superpositions are slices `(slice (n T) k)`; orthogonality and gain are judged per switching.
+- **D3 (Finite usine):** Truth is checked relative to a finite usine (`visible relative to usine U`).
+- **D4 (Upstream untouched):** Put new code in new modules (e.g., `src/eval/wo.ml`, `src/core/weight.ml`); leave `exec`, `==`, `~=` untouched.
+- **D5 (∀ values):** The three ∀ values are `ヲ`, `ヲ⊗ヲ`, `ヲ⅋ヲ` (not `フ`).
+- **D6 (Classification):** A ray is **normative** if its head is `%wo` or its term contains `%norm` anywhere (after instantiation); otherwise **alethic**. A star is **alethic** iff all its rays are alethic.
+- **Weight (Def. 18):** For a star with `m` normative and `n` alethic rays: `2 - n` if `m = 0`, else `-n`. For a constellation `C`: `2N - p` (`N` alethic stars, `p` alethic rays).
+- **Determinism & Diagnostics:** Keep search order deterministic. Every failure names its reason (`side_polarity`, `no_diagram`, `two_diagrams`, `bad_residue`, `closed_component`, `sn_not_established`, `negative_weight`, `no_negative_weight`), the gardien, and the switching.
+- **Open questions (Q1–Q6):** Follow the defaults in `alethic-stellogen-specification.md`; ask before deviating.
+
+### Codebase Traps Noted in the Spec
+
+- `==` compares variables with a hidden renaming index, so results containing variables do not equal source text.
+- `find_with_solution` in `src/eval/evaluator.ml` normalises every stored definition on each lookup (lazy lookup patch needed for large files).
+- `exec` drops empty stars, keeps stuck ones, and cancels dual rays inside one star.
+- `show` wraps long constellations with `...` + newline and omits bans on single-star single-ray constellations.
+- Stellogen's `!X` is a ground guard, **not** Girard's exponential `!D`.
+
+---
+
+## Upstream Stellogen Overview
 
 Stellogen is an experimental, **logic-agnostic** programming language based on **term unification**. It explores a radically different approach to programming where both computation and meaning are built from the same raw material, without primitive types or fixed logical rules imposed from above.
 
@@ -777,5 +813,5 @@ EXECUTION        = Saturation via star fusion (reactive/reactive,
 
 ---
 
-*Last updated: 2026-07-15. All code examples in this file are verified to run against the current implementation.*
-*For current implementation details, always refer to `BASICS.md`, `KERNEL.md`, the wiki, and source code as the language evolves rapidly.*
+*Fork state updated: 2026-12-20 for alethic-stellogen (forked from engboris/stellogen @ bf99284).*
+*For alethic weight semantics and Wo-faithful normalisation, refer to `alethic-stellogen-specification.md`, `wo.pdf`, and `second.pdf`. For upstream Stellogen mechanics, refer to `BASICS.md`, `KERNEL.md`, and source code.*

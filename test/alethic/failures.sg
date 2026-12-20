@@ -1,0 +1,20 @@
+; Failure diagnostics in check phase
+
+(spec d-eq { [(+%wo (%norm X)) (+%fu X)] })
+(spec dogs-eq { [(-%wo (%norm X)) (%wo X)] [(-%fu X)] })
+§(visible #d-eq #dogs-eq)
+
+(spec d-fu { [(+%fu X)] })
+(spec dog-fu { [(-%fu X) (%wo X)] })
+§(invisible #d-fu #dog-fu)
+
+(spec d-bad-pol { [(-%fu X)] })
+§(visible #d-bad-pol #dog-fu)
+
+(spec d-closed { [(+a X)] [(+c X)] })
+(spec g-closed { [(-a X) (%wo X)] [(-c X)] })
+§(visible #d-closed #g-closed)
+
+(spec d-loop { [(+a X) (+b (s X))] })
+(spec g-loop { [(-a X) (%wo X)] [(-b X) (-a X)] })
+§(visible #d-loop #g-loop)

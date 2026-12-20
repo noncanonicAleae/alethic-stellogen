@@ -585,6 +585,41 @@ let rec sgen_expr_of_expr ?(enclosing_loc : source_location option = None)
       match sgen_exprs with [ single ] -> single | multiple -> Group multiple
     in
     Exec (combined, loc) |> Result.return
+  | List ({ content = Symbol "exec-weight"; _ } :: args)
+    when not (List.is_empty args) ->
+    let* sgen_exprs = List.map args ~f:recur |> Result.all in
+    let combined =
+      match sgen_exprs with [ single ] -> single | multiple -> Group multiple
+    in
+    ExecWeight (combined, loc) |> Result.return
+  | List [ { content = Symbol "visible"; _ }; design_e; dogs_e ] ->
+    let* d = recur design_e in
+    let* dogs = recur dogs_e in
+    Visible (d, dogs, None, loc) |> Result.return
+  | List [ { content = Symbol "visible"; _ }; design_e; dogs_e; cerberi_e ] ->
+    let* d = recur design_e in
+    let* dogs = recur dogs_e in
+    let* cerberi = recur cerberi_e in
+    Visible (d, dogs, Some cerberi, loc) |> Result.return
+  | List [ { content = Symbol "invisible"; _ }; design_e; dogs_e ] ->
+    let* d = recur design_e in
+    let* dogs = recur dogs_e in
+    Invisible (d, dogs, None, loc) |> Result.return
+  | List [ { content = Symbol "invisible"; _ }; design_e; dogs_e; cerberi_e ] ->
+    let* d = recur design_e in
+    let* dogs = recur dogs_e in
+    let* cerberi = recur cerberi_e in
+    Invisible (d, dogs, Some cerberi, loc) |> Result.return
+  | List [ { content = Symbol "check-weight"; _ }; design_e; dogs_e ] ->
+    let* d = recur design_e in
+    let* dogs = recur dogs_e in
+    CheckWeight (d, dogs, None, loc) |> Result.return
+  | List [ { content = Symbol "check-weight"; _ }; design_e; dogs_e; cerberi_e ]
+    ->
+    let* d = recur design_e in
+    let* dogs = recur dogs_e in
+    let* cerberi = recur cerberi_e in
+    CheckWeight (d, dogs, Some cerberi, loc) |> Result.return
   | List [ { content = Symbol op; _ }; expr1; expr2 ]
     when String.equal op expect_op ->
     let* sgen_expr1 = recur expr1 in

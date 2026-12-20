@@ -5,6 +5,7 @@
   (glob_files ./syntax/*.sg)
   (glob_files ./errors/*.sg)
   (glob_files ./phases/*.sg)
+  (glob_files ./alethic/*.sg)
   (glob_files ../examples/*.sg)
   (glob_files ../examples/lambda/*.sg)
   (glob_files ../examples/proofnets/*.sg)
@@ -12,6 +13,20 @@
   (glob_files ../examples/states/*.sg)
   (glob_files ../examples/milkyway/*.sg)
   (package stellogen)))
+
+; Unit tests for Wo-faithful normaliser (Phase 1, T10)
+
+(test
+ (name test_wo)
+ (modules test_wo)
+ (libraries stellogen base alcotest sedlex))
+
+; Unit and property tests for alethic weights & Girard oracles (Phase 2, T1-T9)
+
+(test
+ (name test_weight)
+ (modules test_weight)
+ (libraries stellogen base alcotest qcheck-core qcheck-core.runner))
 
 (env
  (dev

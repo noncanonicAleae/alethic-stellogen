@@ -21,6 +21,18 @@ val constellation_of_term :
     playground redirects it to its output buffer. *)
 val show_printer : (string -> unit) ref
 
+(** {1 Alethic / Wo Configuration and Reporting} *)
+
+(** Search bounds used by [visible], [invisible], and [check-weight]. *)
+val wo_config : Wo.config ref
+
+(** Clear any accumulated CSV report rows before a run. *)
+val reset_report : unit -> unit
+
+(** Write accumulated CSV report rows (gardien, switching, verdict, weight,
+    vertices) to [filename]. *)
+val write_report_csv : string -> unit
+
 (** {1 Error Formatting} *)
 
 (** Format an error for display, returning the formatted string or an error *)

@@ -31,20 +31,28 @@ let run_phase program =
   | Ok _ -> ()
   | Error _ -> Stdlib.exit 1
 
-let check_phase program =
+let check_phase ?report program =
+  Evaluator.reset_report ();
   let _env, errors = Evaluator.eval_program_check program in
+  Option.iter report ~f:Evaluator.write_report_csv;
   List.iter errors ~f:print_err;
   if not (List.is_empty errors) then Stdlib.exit 1
 
 let run input_file = with_program input_file run_phase
 
-let check input_file = with_program input_file check_phase
+let apply_wo_config ~bound ~max_nodes =
+  Evaluator.wo_config := { Wo.bound; max_nodes }
+
+let check bound max_nodes report input_file =
+  apply_wo_config ~bound ~max_nodes;
+  with_program input_file (check_phase ?report)
 
 (* Both phases of the same file, check first: a failed check means the run
    phase is never attempted. *)
-let eval input_file =
+let eval bound max_nodes report input_file =
+  apply_wo_config ~bound ~max_nodes;
   with_program input_file (fun program ->
-    check_phase program;
+    check_phase ?report program;
     run_phase program )
 
 let trace input_file =
@@ -79,14 +87,39 @@ let run_cmd =
   let term = Term.(const (wrap run) $ input_file_arg |> term_result) in
   Cmd.v (Cmd.info "run" ~doc) term
 
+let bound_arg =
+  let doc = "Maximum number of vertices in a single Wo diagram." in
+  Arg.(value & opt int Wo.default_config.bound & info [ "bound" ] ~docv:"N" ~doc)
+
+let max_nodes_arg =
+  let doc = "Maximum number of search steps during Wo normalisation." in
+  Arg.(
+    value
+    & opt int Wo.default_config.max_nodes
+    & info [ "max-nodes" ] ~docv:"N" ~doc )
+
+let report_arg =
+  let doc = "Write per-(gardien, switching) weight report to CSV file." in
+  Arg.(value & opt (some string) None & info [ "report" ] ~docv:"FILE" ~doc)
+
 let check_cmd =
   let doc = "Evaluate the check phase of the Stellogen program" in
-  let term = Term.(const (wrap check) $ input_file_arg |> term_result) in
+  let term =
+    Term.(
+      const (fun bound max_nodes report input_file ->
+        wrap (check bound max_nodes report) input_file )
+      $ bound_arg $ max_nodes_arg $ report_arg $ input_file_arg |> term_result )
+  in
   Cmd.v (Cmd.info "check" ~doc) term
 
 let eval_cmd =
   let doc = "Evaluate both phases of the Stellogen program (check, then run)" in
-  let term = Term.(const (wrap eval) $ input_file_arg |> term_result) in
+  let term =
+    Term.(
+      const (fun bound max_nodes report input_file ->
+        wrap (eval bound max_nodes report) input_file )
+      $ bound_arg $ max_nodes_arg $ report_arg $ input_file_arg |> term_result )
+  in
   Cmd.v (Cmd.info "eval" ~doc) term
 
 let trace_cmd =

@@ -74,11 +74,14 @@ and read lexbuf =
       , Star (Compl (Chars "; \t\n\r()[]{}|")) ) -> (
       let lexeme = Utf8.lexeme lexbuf in
       match lexeme.[0] with '_' | 'A' .. 'Z' -> VAR lexeme | _ -> SYM lexeme )
-    (* A leading % is excluded from the rule above so that the names the
-       compiler generates cannot be written by hand. *)
-    | '%' ->
-      let msg = "'%' starts an internal name and is reserved" in
-      raise (LexerError (msg, get_pos ()))
+    (* A leading % is reserved for internal compiler names, except for the
+       three alethic-stellogen primitives %wo, %fu and %norm. *)
+    | '%', Star (Compl (Chars "; \t\n\r()[]{}|")) -> (
+      match Utf8.lexeme lexbuf with
+      | ("%wo" | "%fu" | "%norm") as lexeme -> SYM lexeme
+      | _ ->
+        let msg = "'%' starts an internal name and is reserved" in
+        raise (LexerError (msg, get_pos ())) )
     | '(' ->
       push_delimiter '(' (get_pos ());
       LPAR

@@ -1,16 +1,40 @@
-# Stellogen
+# alethic-stellogen
 
-**A programming language where computation and types are built from the same mechanism: term unification.**
+**A fork of [Stellogen](https://github.com/engboris/stellogen) (from commit `bf99284`) adding Wo-faithful normalisation and alethic weight semantics.**
 
 ![Status: Experimental](https://img.shields.io/badge/status-experimental-orange)
 ![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)
 ![OCaml](https://img.shields.io/badge/built_with-OCaml-ec6813)
 
+`alethic-stellogen` extends Stellogen with tree-diagram normalisation faithful to Jean-Yves Girard's *ヲ, clef de voûte logique* and computes alethic weights, gains, and visibility (truth relative to a finite *usine*). Upstream `exec`, `==`, and `~=` keep their original semantics; all alethic-stellogen features are opt-in.
+
+**Status**: Experimental research fork (work in progress)
+
+---
+
+## Fork Scope & Resources
+
+- **[alethic-stellogen-specification.md](alethic-stellogen-specification.md)** — Full specification: design decisions (D1–D6), conventions, normalisation rules, weight/gain/truth definitions, language additions, open-question defaults (Q1–Q6), and test oracles (T1–T11).
+- **[wo.pdf](wo.pdf)** — Jean-Yves Girard, *ヲ, clef de voûte logique* (diagrams, normal forms, normative vs. alethic loci, Defs. 18–20, フ vs. ヲ, 0 and ⊤).
+- **[second.pdf](second.pdf)** — Jean-Yves Girard, *L'incomplétude ou le foutu second ordre* (∀/∃ usine, déréalisme, three ∀ values).
+
+### Planned Additions (Opt-In)
+
+- **Wo-faithful normalisation (`wo-normalise`):** tree diagrams rooted at the petiole `(%wo X)`, dead diagrams discarded, closed components detected, bounded search (`--bound`, `--max-nodes`), results grouped per switching, and per-diagram provenance.
+- **Alethic & normative classification:** `%wo`, `%fu`, and `%norm` symbols; star/constellation weight (Def. 18), gain (Def. 19), and visibility relative to a finite usine (Def. 20).
+- **New `.sg` forms:**
+  - `(visible D Dogs Cerberi)` / `(invisible D Dogs Cerberi)` — orthogonality + visibility assertions
+  - `(check-weight D Dogs Cerberi)` — prints gain per gardien and switching
+  - `(exec-weight e ...)` — runs upstream `exec` and prints weights of the star uses producing each result star
+- **CLI extensions:** `sgen check` with `--bound N`, `--max-nodes N`, and `--report file.csv`.
+
+---
+
+## About Upstream Stellogen
+
 Stellogen is a research language exploring what programming looks like without
 primitive types or fixed logical rules, just elementary interactive building
 blocks based on **term unification**.
-
-**Status**: Experimental proof of concept / Research project / Esoteric language (not production-ready)
 
 ---
 
